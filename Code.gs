@@ -1,0 +1,155 @@
+/**
+ * AI Tech Advisor - Telegram bot on Google Apps Script (100% free)
+ *
+ * Script properties: TG_TOKEN, GEMINI_KEY, SHEET_ID
+ * Texts (welcome / text-only / agent instructions) live in the "Config"
+ * tab of the spreadsheet: column A = key, column B = value.
+ */
+
+var MODELS = ['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-flash-latest'];
+
+function props_() { return PropertiesService.getScriptProperties(); }
+function out_(s) { return ContentService.createTextOutput(s).setMimeType(ContentService.MimeType.TEXT); }
+function ok_() { return ContentService.createTextOutput('ok'); }
+
+function doGet(e) {
+  var a = (e && e.parameter && e.parameter.action) || '';
+  if (a === 'setwebhook') {
+    return out_(tg_('setWebhook', { url: ScriptApp.getService().getUrl(), drop_pending_updates: true }));
+  }
+  if (a === 'info') return out_(tg_('getWebhookInfo', {}));
+  return out_('AI Tech Advisor bot is running.');
+}
+
+function doPost(e) {
+  try {
+    var u = JSON.parse(e.postData.contents);
+    var m = u.message || u.edited_message;
+    if (!m || !m.chat || !m.chat.id) return ok_();
+    var chatId = String(m.chat.id);
+    var text = (m.text || '').trim();
+    if (text === '/start') { send_(chatId, cfg_('WELCOME')); return ok_(); }
+    if (!text) { send_(chatId, cfg_('TEXT_ONLY')); return ok_(); }
+    send_(chatId, runAgent_(chatId, text));
+  } catch (err) {
+    console.error('doPost: ' + err);
+  }
+  return ok_();
+}
+
+function tg_(method, payload) {
+  var token = props_().getProperty('TG_TOKEN');
+  return UrlFetchApp.fetch('https://api.telegram.org/bot' + token + '/' + method, {
+    method: 'post', contentType: 'application/json',
+    payload: JSON.stringify(payload), muteHttpExceptions: true
+  }).getContentText();
+}
+
+function send_(chatId, text) {
+  var body = String(text || '').slice(0, 3800) || '...';
+  return tg_('sendMessage', { chat_id: chatId, text: body });
+}
+
+function book_() {
+  return SpreadsheetApp.openById(props_().getProperty('SHEET_ID'));
+}
+
+function cfg_(key) {
+  var sh = book_().getSheetByName('Config');
+  if (!sh) return '';
+  var v = sh.getDataRange().getValues();
+  for (var i = 0; i < v.length; i++) if (String(v[i][0]) === key) return String(v[i][1] || '');
+  return '';
+}
+
+function devices_() {
+  return book_().getSheetByName('SavedDevices');
+}
+
+function getHistory_(chatId) {
+  var raw = CacheService.getScriptCache().get('h' + chatId);
+  if (!raw) return [];
+  try { return JSON.parse(raw); } catch (e) { return []; }
+}
+
+function setHistory_(chatId, h) {
+  CacheService.getScriptCache().put('h' + chatId, JSON.stringify(h.slice(-8)), 21600);
+}
+
+function parseAction_(reply) {
+  var t = String(reply || '').trim();
+  if (t.charAt(0) !== '{') return null;
+  try {
+    var j = JSON.parse(t);
+    if (j && (j.action === 'save' || j.action === 'list')) return j;
+  } catch (e) {}
+  return null;
+}
+
+function runAgent_(chatId, text) {
+  var hist = getHistory_(chatId);
+  hist.push({ role: 'user', parts: [{ text: text }] });
+  var reply = gemini_(hist);
+  var a = parseAction_(reply);
+  if (a) reply = (a.action === 'save') ? saveDevice_(chatId, a) : listDevices_(chatId);
+  hist.push({ role: 'model', parts: [{ text: reply }] });
+  setHistory_(chatId, hist);
+  return reply;
+}
+
+function gemini_(hist) {
+  var key = props_().getProperty('GEMINI_KEY');
+  var body = {
+    system_instruction: { parts: [{ text: cfg_('INSTRUCTIONS') }] },
+    contents: hist,
+    generationConfig: { temperature: 0.4, maxOutputTokens: 800 }
+  };
+  for (var i = 0; i < MODELS.length; i++) {
+    var res = UrlFetchApp.fetch(
+      'https://generativelanguage.googleapis.com/v1beta/models/' + MODELS[i] + ':generateContent?key=' + key,
+      { method: 'post', contentType: 'application/json', payload: JSON.stringify(body), muteHttpExceptions: true });
+    if (res.getResponseCode() === 200) {
+      var j = JSON.parse(res.getContentText());
+      var p = j.candidates && j.candidates[0] && j.candidates[0].content && j.candidates[0].content.parts;
+      if (p && p.length) {
+        var s = '';
+        for (var k = 0; k < p.length; k++) s += (p[k].text || '');
+        if (s.trim()) return s.trim();
+      }
+    }
+  }
+  return 'Sorry, the assistant is unavailable right now. Try again shortly.';
+}
+
+function saveDevice_(chatId, a) {
+  var name = String(a.device || '').trim();
+  if (!name) return 'Which device should I save?';
+  devices_().appendRow([chatId, name, String(a.brand || '').trim(),
+    String(a.category || 'Other').trim(), String(a.reason || '').trim(), new Date()]);
+  return 'Saved: ' + name;
+}
+
+function listDevices_(chatId) {
+  var v = devices_().getDataRange().getValues();
+  var mine = [];
+  for (var i = 1; i < v.length; i++) {
+    if (String(v[i][0]) === String(chatId) && String(v[i][1] || '').trim()) mine.push(v[i]);
+  }
+  if (!mine.length) return 'No saved devices yet.';
+  var lines = [];
+  for (var j = 0; j < mine.length && j < 20; j++) {
+    var r = mine[j];
+    lines.push((j + 1) + '. ' + r[1] + (r[2] ? ' - ' + r[2] : '') + (r[3] ? ' (' + r[3] + ')' : ''));
+  }
+  return lines.join('\n');
+}
+
+function selfTest() {
+  var p = props_();
+  Logger.log('TG_TOKEN: ' + !!p.getProperty('TG_TOKEN'));
+  Logger.log('GEMINI_KEY: ' + !!p.getProperty('GEMINI_KEY'));
+  Logger.log('SHEET_ID: ' + !!p.getProperty('SHEET_ID'));
+  Logger.log('webhook: ' + tg_('getWebhookInfo', {}));
+  Logger.log('gemini: ' + gemini_([{ role: 'user', parts: [{ text: 'Say OK' }] }]));
+  Logger.log('config keys: ' + (cfg_('WELCOME') ? 'WELCOME ok' : 'WELCOME missing'));
+}
