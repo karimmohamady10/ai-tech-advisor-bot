@@ -26,6 +26,7 @@ function doPost(e) {
     var u = JSON.parse(e.postData.contents);
     var m = u.message || u.edited_message;
     if (!m || !m.chat || !m.chat.id) return ok_();
+    if (!claim_(u, m)) return ok_();
     var chatId = String(m.chat.id);
     var text = (m.text || '').trim();
     if (text === '/start') { send_(chatId, cfg_('WELCOME')); return ok_(); }
@@ -35,6 +36,31 @@ function doPost(e) {
     console.error('doPost: ' + err);
   }
   return ok_();
+}
+
+/**
+ * Telegram retries a webhook update when the first delivery is slow or does
+ * not answer 200 in time, so the same update can arrive twice. Claim each
+ * update_id (and message_id as a fallback) once, for 6 hours.
+ */
+function claim_(u, m) {
+  var cache = CacheService.getScriptCache();
+  var keys = [];
+  if (u && u.update_id) keys.push('u' + u.update_id);
+  if (m && m.message_id) keys.push('m' + m.chat.id + '_' + m.message_id);
+  if (!keys.length) return true;
+  var lock = LockService.getScriptLock();
+  var locked = false;
+  try { locked = lock.tryLock(2000); } catch (e) { locked = false; }
+  try {
+    for (var i = 0; i < keys.length; i++) {
+      if (cache.get(keys[i])) return false;
+    }
+    for (var j = 0; j < keys.length; j++) cache.put(keys[j], '1', 21600);
+    return true;
+  } finally {
+    if (locked) lock.releaseLock();
+  }
 }
 
 function tg_(method, payload) {
