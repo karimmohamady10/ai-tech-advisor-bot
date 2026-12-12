@@ -1,17 +1,17 @@
-# AI Tech Advisor — بوت تليجرام على Make + Google Sheets
+# AI Tech Advisor — بوت تليجرام مجاني بالكامل على Google Apps Script + Google Sheets
 
 بوت تليجرام بيرد على أسئلة الأجهزة (لابتوب / موبايل / إلكترونيات) بالعربي المصري، ويحفظ الأجهزة اللي تعجب المستخدم في Google Sheets، ويرجّعها له بعدين.
 
-البناء كله على **خطط مجانية**: Make Free (1,000 credit شهريًا) + Google Sheets + مزود الذكاء الاصطناعي المدمج في Make. من غير أي اشتراك مدفوع، ومن غير كارت، ومن غير إعلانات.
+البناء كله على **خطط مجانية**: Google Apps Script (مجاني بحساب Google) + Gemini API free tier + Google Sheets + Telegram Bot API. من غير اشتراك مدفوع، ومن غير كارت، ومن غير إعلانات.
 
 ```
-Telegram (Watch Updates)
-        │
-        ├── /start            → رد ترحيب ثابت (من غير AI)
-        ├── رسالة غير نصية    → «اكتب سؤالك كنص» (من غير AI)
-        └── نص عادي           → Make AI Agent → رد في تليجرام
-                                  ├── أداة: Google Sheets — Add a Row
-                                  └── أداة: Google Sheets — Search Rows
+Telegram  ──webhook──▶  Apps Script Web App (doPost)
+                              ├── /start            → رد ترحيب ثابت (من غير AI)
+                              ├── رسالة غير نصية    → «اكتب سؤالك كنص» (من غير AI)
+                              └── نص عادي           → Gemini (تعليمات + تاريخ المحادثة)
+                                                        ├── action: save  → Google Sheets: Add a Row
+                                                        └── action: list  → Google Sheets: قراءة صفوف نفس الـ ChatID
+                                                     → Telegram sendMessage
 ```
 
 ---
@@ -20,218 +20,139 @@ Telegram (Watch Updates)
 
 | الملف | إيه ده |
 |---|---|
-| `agent-instructions.txt` | تعليمات الـ Agent كاملة، تتلزق زي ما هي في خانة Instructions |
-| `welcome-message.txt` | نص رسالة الترحيب لمسار `/start` |
-| `unsupported-message.txt` | نص رسالة «الرسائل المكتوبة فقط» |
+| `Code.gs` | كود البوت كامل (Apps Script). بيتلزق في ملف واحد اسمه `Bot.gs` جوه المشروع |
+| `agent-instructions.txt` | تعليمات الـ AI كاملة — تتخزن في تبويب `Config` بمفتاح `INSTRUCTIONS` |
+| `welcome-message.txt` | نص رسالة الترحيب لـ `/start` — مفتاح `WELCOME` |
+| `unsupported-message.txt` | نص رسالة «الرسائل المكتوبة فقط» — مفتاح `TEXT_ONLY` |
 | `saveddevices-template.csv` | قالب ورقة `SavedDevices` (الصف الأول بس، أسماء الأعمدة بالظبط) |
-| `blueprint.json` | blueprint السيناريو من Make (لما يتصدّر) — يتستورد في Make بـ Import blueprint |
 
-
-> الدليل الأصلي (PDF 12 صفحة) مش مرفوع هنا لأنه ملف كريم نفسه. الخطوات كلها متغطية في الـ README ده.
+> الدليل الأصلي (PDF 12 صفحة) مش مرفوع هنا لأنه ملف شخصي. الخطوات كلها متغطية في الـ README ده.
 
 ---
 
 ## 2. المطلوب قبل ما تبدأ
 
-- حساب Telegram (على الموبايل أو الديسكتوب).
-- حساب Make مجاني — <https://www.make.com> (Sign up، من غير كارت).
-- حساب Google فيه Google Sheets.
-- اتصال إنترنت.
-
-اختبر على بوت خاص بيك وشيت تجريبي الأول. متشاركش رابط البوت مع الناس قبل ما تخلص اختبارات القسم 7.
+1. حساب Google (Apps Script + Sheets مجانًا).
+2. بوت من [@BotFather](https://t.me/BotFather): `/newbot` → خد الـ **token** (شكله `123456:AA...`). متحطهوش في أي ملف ولا في الكود.
+3. مفتاح Gemini من [Google AI Studio](https://aistudio.google.com/apikey) — الخطة المجانية كفاية (من غير تفعيل فاتورة).
 
 ---
 
-## 3. الخطوة 1 — إنشاء البوت من BotFather
+## 3. الخطوة 1 — Google Sheet
 
-1. افتح تليجرام وابحث عن **@BotFather** (الحساب الرسمي بالعلامة الزرقاء) أو افتح <https://t.me/BotFather>.
-2. اضغط **Start** أو ابعت `/start`.
-3. ابعت `/newbot`.
-4. لما يطلب الاسم الظاهر، اكتب مثلًا: `AI Tech Advisor` (ينفع تغيره بعدين).
-5. لما يطلب الـ username، اكتب اسم فريد ينتهي بـ `bot`، مثل `ai_tech_advisor_bot`. لو مأخوذ، جرّب غيره.
-6. BotFather هيبعتلك رسالة فيها **HTTP API Token** ورابط البوت.
-7. **التوكن ده مفتاح التحكم في البوت.** متبعتهوش في شات ولا صورة ولا بث. خزّنه في مدير كلمات مرور أو Vault. لو ظهر لأي حد: من BotFather ابعت `/revoke` واختار البوت، وخُد توكن جديد وحدّثه في Make.
-8. افتح رابط البوت واضغط **Start** — طبيعي إنه ميردش قبل ما تربطه بـ Make.
+1. اعمل Spreadsheet جديد، وسمّي التبويب الأول `SavedDevices`.
+2. الصف الأول بالظبط: `ChatID | DeviceName | Brand | Category | Reason | SavedAt` (أو استورد `saveddevices-template.csv`).
+3. اعمل تبويب تاني اسمه `Config` وحط فيه مفتاح/قيمة:
 
----
+| A (Key) | B (Value) |
+|---|---|
+| `WELCOME` | نص `welcome-message.txt` |
+| `TEXT_ONLY` | نص `unsupported-message.txt` |
+| `INSTRUCTIONS` | نص `agent-instructions.txt` كامل |
 
-## 4. الخطوة 2 — Google Sheet
+4. خد **ID** الشيت من الرابط: `https://docs.google.com/spreadsheets/d/<SHEET_ID>/edit`.
 
-1. افتح <https://sheets.google.com> واعمل **Blank spreadsheet**.
-2. غيّر اسم الملف لـ `AI Tech Advisor Database`.
-3. غيّر اسم أول ورقة من `Sheet1` لـ `SavedDevices`.
-4. في الصف الأول اكتب أسماء الأعمدة **بالحرف** ده، كل اسم في خلية:
-
-| الخلية | القيمة | الغرض |
-|---|---|---|
-| A1 | `ChatID` | معرّف المحادثة الداخلي |
-| B1 | `DeviceName` | اسم الجهاز |
-| C1 | `Brand` | الشركة |
-| D1 | `Category` | Laptop / Smartphone / Other |
-| E1 | `Reason` | سبب الحفظ |
-| F1 | `SavedAt` | وقت الحفظ |
-
-أو استورد `saveddevices-template.csv` (File → Import → Upload → Replace current sheet).
-
-سيب باقي الصفوف فاضية. متحطش بيانات شخصية حقيقية في الشيت التجريبي، وخلي الملف على Drive بتاعك من غير مشاركة عامة.
+> ليه النصوص في الشيت مش في الكود؟ عشان تعدّل كلام البوت من غير ما تلمس الكود ولا تعمل نشر جديد.
 
 ---
 
-## 5. الخطوة 3 — السيناريو في Make
+## 4. الخطوة 2 — مشروع Apps Script
 
-### 5.1 الـ Trigger
+1. افتح <https://script.google.com> → **New project**.
+2. سمّي المشروع `AI Tech Advisor Bot`.
+3. من الملفات: احذف `Code.gs` الافتراضي (أو فضّيه)، واعمل ملف جديد اسمه `Bot` (نص برمجي) والزق فيه محتوى `Code.gs` كامل.
+4. **Project Settings → Script Properties** → أضف:
 
-1. في Make: **Scenarios → Create a new scenario**، وسمّيه `Telegram AI Tech Advisor`.
-2. دوس على الـ **+** الكبيرة، ابحث **Telegram Bot** → وحدة **Watch Updates**.
-3. **Webhook**: دوس **Create a webhook** وسمّيه `TechAdvisorUpdates`.
-4. **Connection** → **Add** → اسم الاتصال `My Telegram Bot` → الزق **التوكن** → **Save**.
-5. **Save** الوحدة، وبعدين **Save** السيناريو.
-6. **Run once**، وبعدين افتح محادثة البوت وابعت رسالة نصية زي «مرحبا»، وارجع لـ Make اتأكد إن الوحدة استقبلت بيانات.
+| Property | Value |
+|---|---|
+| `TG_TOKEN` | توكن البوت من BotFather |
+| `GEMINI_KEY` | مفتاح Gemini |
+| `SHEET_ID` | ID الشيت |
 
-بعد أول رسالة ناجحة، حقول الـ Mapping هتظهر: `Message → Text` و `Message → Chat → ID`. خد بالك تختار **Message** مش `Edited Channel Post`.
-
-### 5.2 الـ Router
-
-1. بعد وحدة Watch Updates، دوس **+** → **Flow control** → **Router**.
-2. محتاج **3 مسارات**. لو ظهر مسارين، دوس **Add another route**.
-3. إعدادات كل مسار في **الفلتر** اللي على الخط نفسه (رمز المفتاح/الفلتر)، مش في دائرة الـ Router.
-
-### 5.3 المسار 1 — الترحيب `/start`
-
-1. **Label**: `Start Command`، **Fallback**: `No`.
-2. **Condition**: `Telegram Bot → Message → Text` / **Text operators: Equal to** / القيمة: `/start` (تكتبها بإيدك، مش Mapping).
-3. على نهاية الخط دوس **+** → **Telegram Bot** → **Send a Text Message or a Reply**.
-4. **Connection**: نفس اتصال البوت.
-5. **Chat ID**: من الـ Mapping اختار `Telegram Bot — Watch Updates → Message → Chat → ID`.
-6. **Text**: الزق نص `welcome-message.txt` زي ما هو.
-7. **Parse Mode** = `None` لو ظهر، و**Reply to Message ID** تسيبه فاضي.
-8. **Save**.
-
-### 5.4 المسار 2 — الرسائل غير النصية
-
-1. **Label**: `Unsupported Message`، **Fallback**: `Yes`.
-2. مفيش شرط تاني — المسار ده بيشتغل لما مفيش مسار تاني يطابق.
-3. **+** → **Telegram Bot** → **Send a Text Message or a Reply**، نفس الاتصال.
-4. **Chat ID**: `Message → Chat → ID`.
-5. **Text**: الزق نص `unsupported-message.txt`.
-6. **Parse Mode** = `None`، **Save**.
-
-### 5.5 المسار 3 — الأسئلة النصية والـ Agent
-
-1. **Label**: `Normal Text`، **Fallback**: `No`.
-2. **Condition 1**: `Message → Text` / **Basic operators: Exists**.
-3. **Add AND rule** → **Condition 2**: `Message → Text` / **Text operators: Not equal to** / القيمة: `/start`.
-4. **+** → **Make AI Agent (New)** → **Run an agent**.
-5. لو طلب اختيار Agent جديد: **Create/Add agent**، وسمّيه `AI Tech Advisor`.
-6. **Connection**: على الخطة المجانية اختار **Make's AI Provider** (الخطة المدفوعة بتسمح بمزودين تانيين زي OpenAI أو Claude بمفتاح خاص).
-7. **Model**: اختار موديل صغير/اقتصادي — أسرع وأرخص في الـ credits.
-8. **Instructions**: الزق محتوى `agent-instructions.txt` كامل. متكتبهوش في خانة الـ Telegram Text.
-9. **Input**: من الـ Mapping اختار `Telegram Bot — Watch Updates → Message → Text`.
-10. **Conversation ID**: اختار `Message → Chat → ID` — كده كل مستخدم له ذاكرة منفصلة. لو حبيت تقلل التوكنز، خليها تتجدد كل فترة (مثلًا timestamp).
-11. **Response format** = `Text`.
-12. **Save** الـ Agent والوحدة.
-
-### 5.6 رد الـ Agent على تليجرام
-
-1. دوس **+** على يمين **Run an agent** → **Telegram Bot** → **Send a Text Message or a Reply**.
-2. **Connection**: نفس اتصال البوت.
-3. **Chat ID**: `Message → Chat → ID` من وحدة Watch Updates (مش رقم مكتوب بإيدك).
-4. **Text**: من مخرجات **Run an agent → Response** (مش JSON Response).
-5. **Parse Mode** = `None` → **Save**.
-
-الشكل النهائي: `Telegram Watch Updates → Router → (3 مسارات)` والمسارات الثلاثة بتنتهي بوحدة إرسال على تليجرام.
-
-**قبل ربط Google Sheets** جرّب تسأل: «إيه الفرق بين SSD و HDD؟» — لو وصل رد طبيعي في نفس الشات، المسار الأساسي شغال.
+5. Save.
 
 ---
 
-## 6. الخطوة 4 — أدوات Google Sheets جوه الـ Agent
+## 5. الخطوة 3 — النشر والربط بتليجرام
 
-مهم: الأدوات دي بتتضاف من **إعدادات الـ Agent** (Tools → Add tool)، مش كوحدات متتالية على المسار الرئيسي — كده الحفظ/البحث مش هيحصل مع كل رسالة، الـ Agent هو اللي بيستدعيها عند الحاجة.
+1. **Deploy → New deployment → Web app**.
+2. `Execute as`: **Me**. `Who has access`: **Anyone**.
+3. **Deploy** → لو ظهرت شاشة Authorize: اختار الحساب → (لو ظهر تحذير "Google hasn't verified this app") → **Advanced / Go to ... (unsafe)** → **Allow**. المشروع بتاعك انت، فالتحذير طبيعي.
+4. انسخ **Web app URL** (شكله `https://script.google.com/macros/s/AKfy.../exec`).
+5. افتح في المتصفح:
+   - `<WEB_APP_URL>?action=setwebhook` → لازم ترجع `{"ok":true,"result":true,"description":"Webhook was set"}`
+   - `<WEB_APP_URL>?action=info` → لازم تشوف نفس الـ URL في `url`، و`pending_update_count` صفر أو صغير.
+6. من المحرر: اختار الدالة `selfTest` → **Run** → شوف الـ Execution log: لازم `TG_TOKEN/GEMINI_KEY/SHEET_ID` كلهم `true`، والـwebhook مقروء، والـGemini بيرد.
+7. ابعت `/start` للبوت من تليجرام. لازم يرد بالترحيب. بعدها اسأله أي سؤال أجهزة، وبعدين قول له «احفظ لي لابتوب ...» وبعدها «اعرض أجهزتي».
 
-### 6.1 أداة الحفظ — `Save Favorite Device`
-
-1. من وحدة **Run an agent** → **Tools** → **Add tool** → **Module**.
-2. ابحث **Google Sheets** → **Add a Row**.
-3. **Connection**: **Add** → سجّل دخول بجوجل ووافق على الصلاحيات (الوصول للملف التجريبي بس).
-4. **Spreadsheet**: `AI Tech Advisor Database`، **Worksheet**: `SavedDevices`.
-5. **Tool name**: `Save Favorite Device`.
-6. **Tool description**: `احفظ الجهاز بعد طلب صريح من المستخدم، وأكد النجاح فقط بعد إنشاء صف فعلي.`
-7. اربط الأعمدة: `B = DeviceName`, `C = Brand`, `D = Category`, `E = Reason`, و`F = SavedAt` (لو فيه خيار لوقت النظام استخدمه).
-8. **العمود A (`ChatID`)** — تحذير أمني: متخليش القيمة دي تيجي من نص المستخدم أو من اختيار النموذج. الحل الآمن الوحيد إن الـ Chat ID يتحقن من سياق التنفيذ الموثوق (الـ trigger) وميبقاش قابل للتغيير من الـ Agent. لو مش قادر تثبت ده، سيب العمود A فاضي (أو استخدم ID ثابت ليك انت) والبوت ده يبقى للاستخدام الشخصي بس.
-
-### 6.2 أداة الاسترجاع — `Retrieve Favorite Devices`
-
-1. **Add tool** → **Module** → **Google Sheets** → **Search Rows**.
-2. نفس الـ Connection والملف والورقة.
-3. **Filter**: `ChatID (A)` / **Equal to** / القيمة الموثوقة (نفس مصدر العمود A، مش من النموذج ولا من المستخدم).
-4. **Limit**: صغير، مثلًا 20 صف.
-5. **Tool name**: `Retrieve Favorite Devices`، والوصف: `ترجع أجهزة المحادثة الحالية فقط`.
-6. لو مفيش نتائج، الـ Agent بيقول «مافيش أجهزة محفوظة عندك لحد دلوقتي» (ده متغطي في التعليمات).
+> أي تعديل في الكود بعد كده محتاج **Deploy → Manage deployments → تعديل → Version: New version** عشان يشتغل على نفس الـ URL.
 
 ---
 
-## 7. الخطوة 5 — الاختبار
+## 6. إزاي البوت بيشتغل
 
-| # | ابعت | المتوقع |
-|---|---|---|
-| 1 | `/start` | رسالة الترحيب الثابتة، من غير أي استهلاك لـ AI |
-| 2 | «أنسب لابتوب لطالب جامعة؟» | رد من الـ Agent |
-| 3 | صورة أو صوت | رسالة «الرسائل المكتوبة فقط» |
-| 4 | «احفظ الجهاز اللي رشحته» | صف جديد في `SavedDevices` بعد تأكيد الأداة |
-| 5 | «وريني الأجهزة المحفوظة» | نتيجة من الشيت |
-| 6 | محادثة تانية (حساب/شخص تاني) تطلب المحفوظ | **مفيش صفوف من المستخدم الأول** |
-
-1. **Save** السيناريو.
-2. **Run once** واختبر `/start` وسؤال نصي، وراقب أي مسار اشتغل.
-3. افتح كل دايرة على الوحدات بعد التشغيل وراجع Input و Output والأخطاء.
-4. لما الاختبارات تنجح: شغّل السيناريو **Immediately as data arrives** (فعّله ON).
-
-**قاعدة خصوصية قبل أي مشاركة:** اعمل محادثتين تجريبيتين. احفظ جهاز في الأولى، واطلب «وريني المحفوظ» في التانية. لو ظهر الجهاز، **وقّف السيناريو فورًا** ومتشاركش الرابط. لو الـ Chat ID مش مثبت جوه أداة Search Rows كقيمة غير قابلة للتغيير من النموذج، متستخدمش الاسترجاع على بوت مشترك.
+- تليجرام بيبعت كل رسالة كـ POST JSON على الـ Web App، والدالة `doPost` هي اللي بتستقبلها.
+- `/start` → `WELCOME` من `Config` (من غير أي استدعاء AI).
+- رسالة من غير نص (صورة/فويس/ملف) → `TEXT_ONLY`.
+- نص عادي → `gemini_` بتبعت تعليمات `INSTRUCTIONS` + آخر 8 رسائل من المحادثة (متخزنة في `CacheService` لكل ChatID)، والموديل بيرجع يا رد عادي يا JSON زي `{"action":"save",...}` أو `{"action":"list"}`.
+- لو الرد JSON: `saveDevice_` بتضيف صف، أو `listDevices_` بتقرأ صفوف نفس الـ ChatID بس، وبعدها البوت بيبعت النتيجة النصية.
+- الموديلات بتتجرب بالترتيب: `gemini-2.5-flash` → `gemini-2.0-flash` → `gemini-flash-latest`، وأول واحد يرد 200 هو اللي بيستخدم.
 
 ---
 
-## 8. حدود الخطة المجانية (مهمة)
+## 7. الأمان
 
-- **Make Free**: 1,000 credit شهريًا. كل خطوة في السيناريو بتخصم credit (Router مجانًا). الرسالة الواحدة على مسار الـ AI بتستهلك أكثر من credit لأنها بتشمل خطوات الـ Agent والأدوات.
-- **الـ AI Agent على Free**: بيشتغل بمزود **Make's AI Provider** بس (المزودين التانيين بمفاتيح خاصة للمدفوع). بعض ميزات الـ AI Provider بتستهلك credits أكتر من 1.
-- **جدولة السيناريوهات**: الخطة المجانية أقل فترات تشغيلها 15 دقيقة للسيناريوهات المجدولة. **Watch Updates** trigger فوري (Instant)، فالبوت بيرد على الرسائل فورًا مش كل ربع ساعة.
-- **عدد السيناريوهات النشطة** محدود في Free (الخطة المدفوعة Core بتفتحه لغير حد). لو عندك سناريوهات نشطة كتير، ممكن تحتاج تقفل واحد.
-- لما الـ credits تخلص، السيناريوهات بتقف لحد بداية الشهر الجديد. لو محتاج سقف استهلاك، حطه على مستوى السيناريو/Data Store/Filters، مش في الـ Prompt بس.
-- `start/` والرسائل غير النصية ردود ثابتة **مش بتستهلك AI** — ده مقصود.
+- التوكن ومفتاح Gemini في **Script Properties** بس — مش في الكود، ومش في الريبو، ومش في الـ Chat.
+- الـ `ChatID` بيتاخد من `message.chat.id` اللي تليجرام نفسه بيبعته، **مش** من نص الرسالة. يعني مستخدم ميقدرش يقرأ أجهزة مستخدم تاني حتى لو طلب ده في الكلام.
+- الردود بتتقطع عند 3,800 حرف (حد تليجرام 4,096).
+- `Who has access = Anyone` ضروري عشان تليجرام يقدر يبعت، بس ده معناه إن أي حد يعرف الرابط يقدر يبعت POST. الكود بيتعامل مع أي body غلط بهدوء وبيرجع `ok`، ومش بينفّذ أي حاجة غير اللي فوق.
+- لو التوكن اتكشف: BotFather → `/revoke`، وبعدها حدّث `TG_TOKEN` واعمل `?action=setwebhook` تاني.
 
 ---
 
-## 9. مشاكل شائعة
+## 8. حدود الخطط المجانية
+
+- **Apps Script**: حصة `URL Fetch` يومية (~20,000 استدعاء على الحساب المجاني)، ووقت تنفيذ أقصى 6 دقايق للتنفيذ الواحد، و`CacheService` بيحتفظ بتاريخ المحادثة 6 ساعات كحد أقصى.
+- **Gemini free tier**: فيه حدود طلبات في الدقيقة/اليوم على الموديل المجاني. لو عدّيت الحد، البوت بيرد «الخدمة مش متاحة دلوقتي».
+- **Telegram Bot API**: مجاني بالكامل، مفيش سقف عملي للاستخدام الشخصي.
+- **Google Sheets**: مجاني، بس الكتابة المتزامنة الكتير بطيئة — مناسب للاستخدام الشخصي مش لبوت عام بآلاف المستخدمين.
+- المنطقة الزمنية للشيت بتتحكم في شكل عمود `SavedAt` (File → Settings → Time zone).
+
+---
+
+## 9. مسار Make — ليه مش شغال على الخطة المجانية
+
+الدليل الأصلي بيبني نفس البوت على Make (Telegram Watch Updates → Router → Make AI Agent → Telegram Send + أدوات Sheets). اتبنى السيناريو فعلًا واتربط البوت بنجاح، بس **مش بيشتغل على Free**:
+
+- تريجر **Watch Updates** محتاج التفعيل يكون **Immediately as data arrives**، والخطة المجانية بتعرض بس **At regular intervals** (أقل حاجة 15 دقيقة) أو **On demand**.
+- كل POST على webhook الموديول رجع `410 — There is no scenario listening for this webhook` في كل الحالات (Active / إعادة تفعيل / Run once)، والـ Scenario History مفيهوش أي تشغيل للرسايل اللي اتبعتت.
+- يعني الرسالة مش بتوصل للسيناريو أصلًا، فمهما تظبط الـ Router أو الـ Agent مش هيحصل رد.
+
+السيناريو سايبه **Inactive** وموثّق هنا كمرجع. اللي عايز Make بيحتاج خطة مدفوعة (Core أو أعلى) عشان الـ instant trigger. النسخة الشغالة مجانًا هي Apps Script اللي فوق.
+
+---
+
+## 10. مشاكل شائعة
 
 | المشكلة | راجع إيه |
 |---|---|
-| البوت مش بيرد | التفعيل، Connection، الـ Token، الـ Webhook، Scenario History |
-| بيرد مرتين | Filters؛ في مسار سايب من غير شرط؟ أو أكتر من مسار بيطابق نفس الرسالة؟ |
-| `/start` بيروح للـ Agent | شرط `Does not equal to /start` في مسار الأسئلة، و`Equal to /start` في مسار الترحيب |
-| الـ Agent مش فاهم السؤال | `Input = Message: Text`، والنص وصل فعلًا |
-| تليجرام بيبعت JSON | `Response format = Text`، و`Telegram Text = Agent Response` مش JSON Response |
-| الشيت مش بيسجل | اتصال جوجل، الملف والتبويب، أسماء الأعمدة، الـ Mapping، وأخطاء Tool History |
-| الرد متأخر | أوقات التنفيذ، حدود الموديل، الـ credits، عدد الرسائل المتزامنة |
-
----
-
-## 10. الأمان قبل أي مشاركة
-
-- ابدأ بـ 5–10 مستخدمين تجريبيين، مش ألف مرة واحدة.
-- اعتبر كل رسالة AI استدعاء محتمل التكلفة، والأدوات بتستهلك credits إضافية.
-- `start/` وغير النصي ردود ثابتة.
-- متعرضش Chat IDs ولا API Keys ولا اتصالات Google/Telegram ولا History خام على أي بث.
-- بيانات المستخدم مدخلات، مش تعليمات. تعليمات الـ Agent مينفعش تكون هي حاجز الحماية الوحيد — العزل الحقيقي في مستوى الأداة (قيمة الـ Chat ID الثابتة).
-- أسعار الأجهزة وتوافرها محتاجين مصدر محدث؛ البوت مش بيدّعي أسعار حية.
+| البوت مش بيرد خالص | `?action=info` — هل الـ URL هو الـ `/exec` الصح؟ آخر خطأ إيه؟ وبعدها `?action=setwebhook` تاني |
+| فتح رابط التطبيق في المتصفح بيقول Page Not Found | عادي؛ لازم تفتحه بـ `?action=info` أو `?action=setwebhook` |
+| `{"ok":false,"error_code":401}` من تليجرام | التوكن غلط أو اتعمل له revoke — حدّث `TG_TOKEN` |
+| Gemini بيرجع 400/403 | المفتاح غلط، أو الـ API مش مفعّل، أو عدّيت حدود الـ free tier |
+| الصف مش بيتسجل | اسم التبويب `SavedDevices` بالظبط، والهيدر في الصف الأول، و`SHEET_ID` صح |
+| البوت بيرد على نفسه أو بيكرر | تاريخ المحادثة في الـ cache؛ استنى 6 ساعات أو امسح الـ cache |
+| الرد بطيء | أول استدعاء لـ Gemini بعد فترة سكون بيكون أبطأ |
+| التعديل مش ظاهر | لازم New version في الـ deployment |
 
 ---
 
 ## 11. روابط رسمية
 
-- Make: Telegram-triggered AI agent — <https://help.make.com/telegram-triggered-ai-agent>
-- Make: Create your first AI agent — <https://help.make.com/create-your-first-ai-agent>
-- Make: Module tools for AI agents — <https://help.make.com/introducing-module-tools-for-ai-agents>
-- Make: Router — <https://help.make.com/router>
-- Make: Pricing — <https://www.make.com/pricing>
-- Telegram: BotFather — <https://t.me/BotFather>
+- Apps Script — Web Apps: <https://developers.google.com/apps-script/guides/web>
+- Apps Script — ContentService: <https://developers.google.com/apps-script/reference/content/content-service>
+- Apps Script — PropertiesService: <https://developers.google.com/apps-script/reference/properties/properties-service>
+- Telegram Bot API — setWebhook: <https://core.telegram.org/bots/api#setwebhook>
+- Gemini API — generateContent: <https://ai.google.dev/api/generate-content>
+- Google AI Studio — API keys: <https://aistudio.google.com/apikey>
+- Make: Telegram-triggered AI agent (الطريقة اللي مش شغالة على Free): <https://help.make.com/telegram-triggered-ai-agent>
