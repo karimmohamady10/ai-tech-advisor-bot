@@ -15,7 +15,13 @@ function ok_() { return ContentService.createTextOutput('ok'); }
 function doGet(e) {
   var a = (e && e.parameter && e.parameter.action) || '';
   if (a === 'setwebhook') {
-    return out_(tg_('setWebhook', { url: ScriptApp.getService().getUrl(), drop_pending_updates: true }));
+    var secret = props_().getProperty('TG_SECRET');
+    if (!secret) return out_('TG_SECRET is not set in Script Properties');
+    var payload = {
+      url: ScriptApp.getService().getUrl() + '?s=' + encodeURIComponent(secret),
+      drop_pending_updates: true
+    };
+    return out_(tg_('setWebhook', payload));
   }
   if (a === 'info') return out_(tg_('getWebhookInfo', {}));
   return out_('AI Tech Advisor bot is running.');
@@ -23,12 +29,20 @@ function doGet(e) {
 
 function doPost(e) {
   try {
+    if (!fromTelegram_(e)) {
+      console.warn('rejected: request did not carry the webhook secret');
+      return out_('forbidden');
+    }
     var u = JSON.parse(e.postData.contents);
     var m = u.message || u.edited_message;
     if (!m || !m.chat || !m.chat.id) return ok_();
-    if (!claim_(u, m)) return ok_();
+    if (!claim_(u, m)) {
+      console.log('duplicate update ' + u.update_id + ' ignored');
+      return ok_();
+    }
     var chatId = String(m.chat.id);
     var text = (m.text || '').trim();
+    console.log('update ' + u.update_id + ' from chat ' + chatId);
     if (text === '/start') { send_(chatId, cfg_('WELCOME')); return ok_(); }
     if (!text) { send_(chatId, cfg_('TEXT_ONLY')); return ok_(); }
     send_(chatId, runAgent_(chatId, text));
@@ -36,6 +50,27 @@ function doPost(e) {
     console.error('doPost: ' + err);
   }
   return ok_();
+}
+
+/**
+ * The web app is published for anyone, so every request must prove it came
+ * from Telegram. Apps Script web apps do not receive request headers, so the
+ * shared secret travels in the webhook URL that setWebhook registers
+ * (.../exec?s=SECRET). Telegram keeps that URL; the secret itself lives only
+ * in Script Properties, never in the code or the repo.
+ */
+function fromTelegram_(e) {
+  var secret = props_().getProperty('TG_SECRET');
+  if (!secret) return false;
+  var q = (e && e.parameter && e.parameter.s) || '';
+  if (q === secret) return true;
+  var h = (e && e.headers) || {};
+  for (var k in h) {
+    if (String(k).toLowerCase() === 'x-telegram-bot-api-secret-token') {
+      return String(h[k]) === secret;
+    }
+  }
+  return false;
 }
 
 /**
@@ -177,5 +212,6 @@ function selfTest() {
   Logger.log('SHEET_ID: ' + !!p.getProperty('SHEET_ID'));
   Logger.log('webhook: ' + tg_('getWebhookInfo', {}));
   Logger.log('gemini: ' + gemini_([{ role: 'user', parts: [{ text: 'Say OK' }] }]));
+  Logger.log('TG_SECRET: ' + !!p.getProperty('TG_SECRET'));
   Logger.log('config keys: ' + (cfg_('WELCOME') ? 'WELCOME ok' : 'WELCOME missing'));
 }
