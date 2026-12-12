@@ -24,8 +24,10 @@ Telegram (Watch Updates)
 | `welcome-message.txt` | نص رسالة الترحيب لمسار `/start` |
 | `unsupported-message.txt` | نص رسالة «الرسائل المكتوبة فقط» |
 | `saveddevices-template.csv` | قالب ورقة `SavedDevices` (الصف الأول بس، أسماء الأعمدة بالظبط) |
-| `blueprint/` | blueprint السيناريو من Make (لو موجود) — يتستورد في Make بـ Import blueprint |
-| `guide/ai-tech-advisor-guide.pdf` | الدليل الأصلي (12 صفحة) |
+| `blueprint.json` | blueprint السيناريو من Make (لما يتصدّر) — يتستورد في Make بـ Import blueprint |
+
+
+> الدليل الأصلي (PDF 12 صفحة) مش مرفوع هنا لأنه ملف كريم نفسه. الخطوات كلها متغطية في الـ README ده.
 
 ---
 
