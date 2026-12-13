@@ -93,8 +93,9 @@ Telegram  ──webhook──▶  Apps Script Web App (doPost)
 3. **Deploy** → لو ظهرت شاشة Authorize: اختار الحساب → (لو ظهر تحذير "Google hasn't verified this app") → **Advanced / Go to ... (unsafe)** → **Allow**. المشروع بتاعك انت، فالتحذير طبيعي.
 4. انسخ **Web app URL** (شكله `https://script.google.com/macros/s/AKfy.../exec`).
 5. افتح في المتصفح:
-   - `<WEB_APP_URL>?action=setwebhook` → لازم ترجع `{"ok":true,"result":true,"description":"Webhook was set"}`. الأمر ده بيسجّل عند تيليجرام الرابط مع السر في آخره: `.../exec?s=<TG_SECRET>`
-   - `<WEB_APP_URL>?action=info` → لازم تشوف نفس الـ URL في `url`، و`pending_update_count` صفر أو صغير.
+   - من محرر Apps Script: اختار الدالة **`installWebhook`** → **Run**. دي بتسجّل عند تيليجرام الرابط مع السر في آخره (`.../exec?s=<TG_SECRET>`)، واللوج لازم يقول `Webhook was set`. (لو الرابط اتغيّر، حطّه في خاصية `WEBAPP_URL` الأول.)
+   - بعدها اختار الدالة **`webhookInfo`** → **Run** → اللوج لازم يوريك نفس الـ URL و`pending_update_count` صفر أو صغير.
+   - **مفيش أي أوامر إدارية على الرابط العام**: `doGet` بيرجّع سطر ثابت بس (`AI Tech Advisor bot is running.`). التسجيل والفحص بيتعملوا من المحرر بس، عشان محدش من برّه يقدر يشوف الرابط اللي فيه السر ولا يعيد تسجيله.
 6. من المحرر: اختار الدالة `selfTest` → **Run** → شوف الـ Execution log: لازم `TG_TOKEN/GEMINI_KEY/SHEET_ID` كلهم `true`، والـwebhook مقروء، والـGemini بيرد.
 7. ابعت `/start` للبوت من تليجرام. لازم يرد بالترحيب. بعدها اسأله أي سؤال أجهزة، وبعدين قول له «احفظ لي لابتوب ...» وبعدها «اعرض أجهزتي».
 
@@ -118,10 +119,10 @@ Telegram  ──webhook──▶  Apps Script Web App (doPost)
 - التوكن ومفتاح Gemini في **Script Properties** بس — مش في الكود، ومش في الريبو، ومش في الـ Chat.
 - الـ `ChatID` بيتاخد من `message.chat.id` اللي تليجرام نفسه بيبعته، **مش** من نص الرسالة. يعني مستخدم ميقدرش يقرأ أجهزة مستخدم تاني حتى لو طلب ده في الكلام.
 - الردود بتتقطع عند 3,800 حرف (حد تليجرام 4,096).
-- `Who has access = Anyone` ضروري عشان تيليجرام يقدر يبعت، فكل طلب لازم يثبت إنه جاي من تيليجرام: `doPost` بيقارن قيمة `?s=` في الرابط بالـ`TG_SECRET` قبل أي معالجة، وأي طلب من غير السر أو بسر غلط بيرجع `forbidden` فورًا من غير أي نداء Gemini ولا أي كتابة في الشيت.
+- `Who has access = Anyone` ضروري عشان تيليجرام يقدر يبعت، فكل طلب لازم يثبت إنه جاي من تيليجرام: الرابط العام مالوش أي أوامر إدارية: `doGet` بيرجّع سطر ثابت، والتسجيل (`installWebhook`) والفحص (`webhookInfo`) بيتشغلوا من محرر Apps Script بس، فمفيش طريقة من برّه تعرف السر ولا تعيد تسجيل الـwebhook. و`doPost` بيقارن قيمة `?s=` في الرابط بالـ`TG_SECRET` قبل أي معالجة، وأي طلب من غير السر أو بسر غلط بيرجع `forbidden` فورًا من غير أي نداء Gemini ولا أي كتابة في الشيت.
 - **ليه السر في الرابط مش في هيدر؟** Apps Script web apps مش بتوصّل هيدرز الطلب لـ`doPost` (اتأكدنا عمليًا: `e.headers` بيجي فاضي)، فالحل المتاح هو سر في رابط الـwebhook نفسه. الرابط مش منشور في أي مكان، وتيليجرام هو اللي بيحتفظ بيه.
 - الـupdates المتكررة بتتمنع: كل `update_id` بيتسجل 6 ساعات، فلو تيليجرام أعاد نفس الرسالة البوت مش بيرد مرتين.
-- لو التوكن اتكشف: BotFather → `/revoke`، وبعدها حدّث `TG_TOKEN` واعمل `?action=setwebhook` تاني.
+- لو التوكن أو السر اتكشف: BotFather → `/revoke` للتوكن، وحدّث `TG_TOKEN`؛ وغيّر `TG_SECRET` لقيمة جديدة، وبعدها شغّل `installWebhook` من المحرر تاني.
 
 ---
 
@@ -151,12 +152,12 @@ Telegram  ──webhook──▶  Apps Script Web App (doPost)
 
 | المشكلة | راجع إيه |
 |---|---|
-| البوت مش بيرد خالص | `?action=info` — هل الـ URL هو الـ `/exec` الصح؟ آخر خطأ إيه؟ وبعدها `?action=setwebhook` تاني |
-| فتح رابط التطبيق في المتصفح بيقول Page Not Found | عادي؛ لازم تفتحه بـ `?action=info` أو `?action=setwebhook` |
+| البوت مش بيرد خالص | شغّل `webhookInfo` من المحرر: هل الـ URL هو الـ `/exec` الصح؟ آخر خطأ إيه؟ وبعدها `installWebhook` تاني |
+| فتح رابط التطبيق في المتصفح بيقول Page Not Found | عادي؛ افتحه من غير أي باراميتر وهتلاقي سطر `AI Tech Advisor bot is running.` |
 | `{"ok":false,"error_code":401}` من تليجرام | التوكن غلط أو اتعمل له revoke — حدّث `TG_TOKEN` |
 | Gemini بيرجع 400/403 | المفتاح غلط، أو الـ API مش مفعّل، أو عدّيت حدود الـ free tier |
 | الصف مش بيتسجل | اسم التبويب `SavedDevices` بالظبط، والهيدر في الصف الأول، و`SHEET_ID` صح |
-| البوت ساكت تمامًا بعد ما ظبط السر | `TG_SECRET` مش متسجل في Script Properties، أو الـwebhook اتسجّل من غير السر — شغّل `?action=setwebhook` تاني |
+| البوت ساكت تمامًا بعد ما ظبط السر | `TG_SECRET` مش متسجل في Script Properties، أو الـwebhook اتسجّل بسر قديم — شغّل `installWebhook` من المحرر تاني |
 | البوت بيرد مرتين | اتأكد إن النسخة المنشورة فيها `claim_`، واعمل نشر نسخة جديدة |
 | البوت بيرد على نفسه أو بيكرر | تاريخ المحادثة في الـ cache؛ استنى 6 ساعات أو امسح الـ cache |
 | الرد بطيء | أول استدعاء لـ Gemini بعد فترة سكون بيكون أبطأ |
