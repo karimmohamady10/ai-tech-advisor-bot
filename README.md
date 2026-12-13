@@ -21,6 +21,7 @@ Telegram  ──webhook──▶  Apps Script Web App (doPost)
 | الملف | إيه ده |
 |---|---|
 | `Code.gs` | كود البوت كامل (Apps Script). بيتلزق في ملف واحد اسمه `Bot.gs` جوه المشروع |
+| `appsscript.json` | ملف البيان: فيه الأذونتين المطلوبتين بس (Sheets + external request) وإعداد الـweb app |
 | `agent-instructions.txt` | تعليمات الـ AI كاملة — تتخزن في تبويب `Config` بمفتاح `INSTRUCTIONS` |
 | `welcome-message.txt` | نص رسالة الترحيب لـ `/start` — مفتاح `WELCOME` |
 | `unsupported-message.txt` | نص رسالة «الرسائل المكتوبة فقط» — مفتاح `TEXT_ONLY` |
@@ -71,6 +72,17 @@ Telegram  ──webhook──▶  Apps Script Web App (doPost)
 | `TG_SECRET` | سر عشوائي طويل بيتأكد إن الطلبات جاية من تيليجرام (مثال: `openssl rand -hex 24`). متكتبهوش في الكود ولا في الريبو |
 
 5. Save.
+
+### 4.1 الأذونات (scopes) — مثبّتة بالظبط
+
+المشروع محتاج أذونتين بس، ومفيش داعي لأي حاجة تانية:
+
+- `https://www.googleapis.com/auth/spreadsheets` — قراءة وكتابة الشيت
+- `https://www.googleapis.com/auth/script.external_request` — نداء Telegram وGemini
+
+عشان تمنع أي زيادة مستقبلًا، فعّل **Project Settings → عرض ملف البيان appsscript.json في المحرر**، والزق فيه محتوى `appsscript.json` من الريبو (فيه `oauthScopes` بالأذونتين دول بالظبط). لو سبتها بدون تحديد، Apps Script بيستنتج الأذونات من الكود، وأي سطر جديد يستخدم خدمة تانية هيضيف صلاحية من غير ما حد ياخد باله.
+
+> ملاحظة: صلاحية Sheets عند جوجل بتيجي على مستوى الحساب كله، مفيش صلاحية لملف واحد. الكود بيفتح شيت واحد بالـID من Script Properties، ومفيش فيه أي كود بيعدّد الملفات.
 
 ---
 
