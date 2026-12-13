@@ -13,18 +13,35 @@ function out_(s) { return ContentService.createTextOutput(s).setMimeType(Content
 function ok_() { return ContentService.createTextOutput('ok'); }
 
 function doGet(e) {
-  var a = (e && e.parameter && e.parameter.action) || '';
-  if (a === 'setwebhook') {
-    var secret = props_().getProperty('TG_SECRET');
-    if (!secret) return out_('TG_SECRET is not set in Script Properties');
-    var payload = {
-      url: ScriptApp.getService().getUrl() + '?s=' + encodeURIComponent(secret),
-      drop_pending_updates: true
-    };
-    return out_(tg_('setWebhook', payload));
-  }
-  if (a === 'info') return out_(tg_('getWebhookInfo', {}));
+  // Public surface: one static line. No admin actions here, because anything
+  // reachable from the outside could hand out the webhook URL (which carries
+  // the shared secret) or re-register it. Use installWebhook()/webhookInfo()
+  // from the Apps Script editor instead.
   return out_('AI Tech Advisor bot is running.');
+}
+
+/**
+ * Editor-only. Registers the webhook with Telegram, including the shared
+ * secret in the URL. Run it from the Apps Script editor (Run menu), not over
+ * HTTP. WEBAPP_URL in Script Properties is optional: it pins the deployment
+ * URL when the editor cannot resolve it.
+ */
+function installWebhook() {
+  var p = props_();
+  var secret = p.getProperty('TG_SECRET');
+  if (!secret) {
+    Logger.log('TG_SECRET is not set in Script Properties');
+    return;
+  }
+  var base = p.getProperty('WEBAPP_URL') || ScriptApp.getService().getUrl();
+  var url = base + '?s=' + encodeURIComponent(secret);
+  Logger.log('registering: ' + url);
+  Logger.log('setWebhook: ' + tg_('setWebhook', { url: url, drop_pending_updates: true }));
+}
+
+/** Editor-only. Logs what Telegram currently has registered. */
+function webhookInfo() {
+  Logger.log('getWebhookInfo: ' + tg_('getWebhookInfo', {}));
 }
 
 function doPost(e) {
