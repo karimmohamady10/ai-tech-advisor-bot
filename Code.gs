@@ -9,6 +9,17 @@
 var MODELS = ['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-flash-latest'];
 
 function props_() { return PropertiesService.getScriptProperties(); }
+
+/** Redacts the webhook secret and the bot token from anything we log. */
+function scrub_(v) {
+  var out = String(v === undefined || v === null ? '' : v);
+  var p = props_();
+  var secret = p.getProperty('TG_SECRET');
+  var token = p.getProperty('TG_TOKEN');
+  if (secret) out = out.split(secret).join('***');
+  if (token) out = out.split(token).join('***');
+  return out;
+}
 function out_(s) { return ContentService.createTextOutput(s).setMimeType(ContentService.MimeType.TEXT); }
 function ok_() { return ContentService.createTextOutput('ok'); }
 
@@ -35,13 +46,25 @@ function installWebhook() {
   }
   var base = p.getProperty('WEBAPP_URL') || ScriptApp.getService().getUrl();
   var url = base + '?s=' + encodeURIComponent(secret);
-  Logger.log('registering: ' + url);
-  Logger.log('setWebhook: ' + tg_('setWebhook', { url: url, drop_pending_updates: true }));
+  Logger.log('registering the webhook (secret length ' + secret.length + ', url length ' + url.length + ')');
+  Logger.log('setWebhook: ' + scrub_(tg_('setWebhook', { url: url, drop_pending_updates: true })));
 }
 
 /** Editor-only. Logs what Telegram currently has registered. */
 function webhookInfo() {
-  Logger.log('getWebhookInfo: ' + tg_('getWebhookInfo', {}));
+  Logger.log('getWebhookInfo: ' + scrub_(tg_('getWebhookInfo', {})));
+}
+
+/** Editor-only. Logs who the token actually belongs to (no secrets). */
+function botIdentity() {
+  var r = tg_('getMe', {});
+  try {
+    var b = JSON.parse(r).result || {};
+    Logger.log('bot: id=' + b.id + ' is_bot=' + b.is_bot +
+      ' first_name=' + b.first_name + ' username=' + b.username);
+  } catch (err) {
+    Logger.log('getMe failed: ' + scrub_(r));
+  }
 }
 
 function doPost(e) {
@@ -227,7 +250,7 @@ function selfTest() {
   Logger.log('TG_TOKEN: ' + !!p.getProperty('TG_TOKEN'));
   Logger.log('GEMINI_KEY: ' + !!p.getProperty('GEMINI_KEY'));
   Logger.log('SHEET_ID: ' + !!p.getProperty('SHEET_ID'));
-  Logger.log('webhook: ' + tg_('getWebhookInfo', {}));
+  Logger.log('webhook: ' + scrub_(tg_('getWebhookInfo', {})));
   Logger.log('gemini: ' + gemini_([{ role: 'user', parts: [{ text: 'Say OK' }] }]));
   Logger.log('TG_SECRET: ' + !!p.getProperty('TG_SECRET'));
   Logger.log('config keys: ' + (cfg_('WELCOME') ? 'WELCOME ok' : 'WELCOME missing'));
